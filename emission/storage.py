@@ -117,9 +117,13 @@ class StoredResult:
                    data["saved_at"],data["content_sha256"],mapping(report.get("summary"),"Saved summary"))
 
     def listing(self):
+        status=self.summary.get("overall_status",self.summary.get("qualification"))
+        if status is None and "emission_label_allowed" in self.summary:
+            absorption=self.summary.get("absorption_evidence",{})
+            status=f"emission label={'yes' if self.summary['emission_label_allowed'] else 'no'}; {absorption.get('return_decision','no pump evidence')}"
         return {"id":self.id,"label":self.label,"method":self.method,"primary_id":self.primary,
                 "secondary_id":self.secondary,"saved_at":self.added,"content_sha256":self.signature,
-                "reading_status":self.summary.get("overall_status",self.summary.get("qualification"))}
+                "reading_status":status}
 
 
 class Vault:

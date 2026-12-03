@@ -199,6 +199,12 @@ def _line_table(output):
         "orders":("measured_overlap_radiance","predicted_overlap_radiance"),
         "transport":("fit_observed_radiance","fit_predicted_radiance"),
     }
+    if key=="slit_readout":
+        weights=values["signed_weight_values"]
+        rows=values["weight_native_rows"]
+        index=np.arange(1,len(weights)+1)
+        return [("signed sheet weights by native cell",index,weights),
+                ("weight native rows",index,rows)],("Weighted native cell order","Signed weight / native row")
     if key in primary:
         one,two=(values[name] for name in primary[key])
         index=np.arange(1,len(one)+1)

@@ -19,6 +19,7 @@ from .order import order_report
 from .pump import pump_split
 from .radiometry import quality_report
 from .slit import slit_report
+from .slit_readout import slit_sheet_report
 from .spectra import report_profiles
 from .storage import read_result_bundle
 from .transport import transport_report
@@ -59,6 +60,8 @@ OPERATIONS=(
               "Observed blank, elastic footprint and remaining nonelastic band."),
     Operation("orders","Diffraction orders","Bring physically isolated emission and higher-order standards for each filter configuration.",True,
               "Measured order contributions, nonidentifiability intervals and independent cassette residual."),
+    Operation("slit_readout","Slit readout sheet","Fix one signed weight sheet over both cassettes' lamp-defined native cells and read plane A emission.",True,
+              "Fixed signed sampling weights, plane A emission readout, blocked-cell deliverability and independent pump absorption."),
     Operation("transport","Optical path transmission","Compare measured empty and occupied paths, then check an independent optical view.",True,
               "Native transmissivity, inner-filter correction and physical path transfer fit."),
     Operation("mixture","Independent source signatures","Use separately acquired pure source maps and held captures to measure mix closure.",True,
@@ -168,6 +171,8 @@ def _run(native,key,cfg,secondary):
     if key=="pump":
         specimen=native.frame(token(cfg.get("capture"),"Measured light specimen"),roles=("sample","holdout"))
         return pump_split(native,specimen,cal,axis,cfg)
+    if key=="slit_readout":
+        return slit_sheet_report(native,cfg)
     handler={"spectrum":_spectrum,"orders":order_report,"transport":transport_report,"mixture":mixture_report,
              "matrix":matrix_report}[key]
     return handler(native,cal,axis,cfg)
@@ -212,6 +217,19 @@ class Measurement:
         if self.method.key=="native":
             return {}
         out={}
+        if self.method.key=="slit_readout":
+            sheet=StringIO(newline="")
+            writer=csv.writer(sheet,lineterminator="\n")
+            writer.writerow(["cassette","native_row","native_column","signed_weight"])
+            rows=self.arrays["weight_native_rows"]
+            cols=self.arrays["weight_native_columns"]
+            index=self.arrays["weight_cassette_index"]
+            weights=self.arrays["signed_weight_values"]
+            cassette_names=self.summary["cassettes"]
+            for cassette_id,row,col,weight in zip(index,rows,cols,weights):
+                writer.writerow([cassette_names[int(cassette_id)],int(row),int(col),
+                                 _spreadsheet_number(weight)])
+            out["slit_readout_sheet"]=sheet.getvalue().encode("utf-8")
         for name,values in self.arrays.items():
             if values.ndim not in (1,2) or values.size>10000 or len(out)>=28:
                 continue

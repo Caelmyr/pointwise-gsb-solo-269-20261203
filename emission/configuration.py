@@ -29,6 +29,8 @@ OPERATION_CONTROLS={
                       "maximum_residual_elastic_radiance"}),
     "orders":frozenset({"band_nm","setups","maximum_reference_registration_nm","maximum_common_sample_pump_delta_nm",
                         "absolute_sensor_mixture_tolerance","maximum_direct_emission","maximum_higher_order_light","rank_relative_floor","shape_analysis"}),
+    "slit_readout":frozenset({"band_nm","cassettes","target_frames","return_frames","narrow_compatible_sheet",
+                              "maximum_weight_cells","pump_returns"}),
     "transport":frozenset({"capture","band_nm","transmission","donor_band_nm","path_observations","minimum_empty_throughput",
                            "passive_transmission_tolerance","require_passive_transmission","collection_optical_depth_fraction",
                            "excitation_optical_depth_fraction","minimum_valid_sample_transmission","pump_transmission_half_width_nm",
@@ -188,6 +190,52 @@ def _optional_row_pair(native,focus):
     return live,held
 
 
+def _slit_readout_defaults(native):
+    sample_filters={frame.info.filter_id for frame in native.frames.values()
+                    if frame.info.role=="sample"}
+    filters=sorted(f for f in sample_filters if any(
+        frame.info.filter_id==f and frame.info.role in ("emission standard","order standard")
+        for frame in native.frames.values()))
+    lamp_roles={"plane_a_first_order_emission":("emission standard","direct-lane-a"),
+                "plane_b_first_order_emission":("emission standard","direct-lane-b"),
+                "plane_a_higher_order":("order standard","order-lane-a"),
+                "plane_b_higher_order":("order standard","order-lane-b")}
+    cassettes=[]
+    for physical_filter in filters:
+        lamps={}
+        for component,(role,suffix) in lamp_roles.items():
+            match=next((frame for frame in native.frames.values()
+                        if frame.info.filter_id==physical_filter and frame.info.role==role
+                        and frame.key.endswith(suffix)),None)
+            if match is None:
+                break
+            lamps[component]={"source":match.key,
+                              "reference_intensity":0.74 if role=="emission standard" else 0.63}
+        else:
+            narrow=next((frame.key for frame in native.frames.values()
+                         if frame.info.filter_id==physical_filter and frame.key.endswith("held-narrow")),None)
+            cassettes.append({"filter":physical_filter,"lamps":lamps,
+                              **({"narrow_mask_frame":narrow} if narrow else {})})
+    if len(cassettes)!=2:
+        return {"band_nm":[738.0,783.0],"cassettes":[],"target_frames":[]}
+    ordered_filters=[entry["filter"] for entry in cassettes]
+    def _frame(physical_filter, role, suffix=None):
+        return next((frame.key for frame in native.frames.values()
+                     if frame.info.role==role and frame.info.filter_id==physical_filter
+                     and (suffix is None or frame.key.endswith(suffix))),None)
+    target_frames=[_frame(physical_filter,"sample","target") or _frame(physical_filter,"sample")
+                   for physical_filter in ordered_filters]
+    if not all(target_frames):
+        return {"band_nm":[738.0,783.0],"cassettes":[],"target_frames":[]}
+    returns=[]
+    for suffix,label in (("held-full","Full independent return"),("held-narrow","Narrow masked return")):
+        pair=[_frame(physical_filter,"holdout",suffix) for physical_filter in ordered_filters]
+        if all(pair):
+            returns.append({"label":label,"frames":pair})
+    return {"band_nm":[738.0,783.0],"cassettes":cassettes,
+            "target_frames":target_frames,"return_frames":returns}
+
+
 def defaults(native,key,cfg):
     operation(key)
     focus=_candidate_focus(native,cfg)
@@ -220,6 +268,8 @@ def defaults(native,key,cfg):
     if key=="orders":
         return {**parameters,"absolute_sensor_mixture_tolerance":.012,"maximum_common_sample_pump_delta_nm":.5,
                 "setups":[]}
+    if key=="slit_readout":
+        return _slit_readout_defaults(native)
     if key=="transport":
         return {**parameters,"collection_optical_depth_fraction":.5,"excitation_optical_depth_fraction":0.0}
     if key=="mixture":
@@ -258,12 +308,36 @@ def _audit_scopes(cfg):
             mapping(cfg[key],key.replace("_"," "))
 
 
+def _slit_sheet_scope(cfg):
+    if "cassettes" not in cfg:
+        return
+    for entry in sequence(cfg["cassettes"],"Cassette readout setups",2,2):
+        body=mapping(entry,"Cassette readout setup")
+        unknown(body,{"filter","lamps","narrow_mask_frame"},"slit readout cassette")
+        lamps=mapping(body.get("lamps"),"Cassette pure lamp assignments")
+        unknown(lamps,{"plane_a_first_order_emission","plane_b_first_order_emission",
+                       "plane_a_higher_order","plane_b_higher_order"},"slit readout lamps")
+        for lamp in lamps.values():
+            unknown(mapping(lamp,"Slit lamp assignment"),{"source","reference_intensity","correction"},"slit lamp assignment")
+    if "return_frames" in cfg and cfg["return_frames"]:
+        for entry in sequence(cfg["return_frames"],"Independent return field pairs",1,12):
+            body=mapping(entry,"Independent return field pair")
+            unknown(body,{"label","frames"},"slit return pair")
+            sequence(body.get("frames"),"Return pair frames",2,2)
+    if "pump_returns" in cfg:
+        for entry in sequence(cfg["pump_returns"],"Independent pump return files",1,12):
+            body=mapping(entry,"Independent pump return file")
+            unknown(body,{"label","csv_text"},"pump return file")
+
+
 def clean_recipe(key,raw):
     method=operation(key)
     cfg=mapping(raw,"Measurement controls")
     unknown(cfg,COMMON|OPERATION_CONTROLS[method.key],method.title)
     _nested_kind(cfg,method.title)
     _audit_scopes(cfg)
+    if key=="slit_readout":
+        _slit_sheet_scope(cfg)
     if key=="visit":
         for name in ("initial","repeat"):
             side=mapping(cfg.get(name),f"{name.capitalize()} measurement")

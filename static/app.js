@@ -218,6 +218,31 @@ function installMethodControls(){
     fixedBand(body);
     jsonField(body,"Recorded filter and standard assignments",["setups"],[],10);
     numeric(body,"Optical mixture tolerance",["absolute_sensor_mixture_tolerance"],{minimum:.000001});
+  }else if(state.method==="slit_readout"){
+    fixedBand(body);
+    jsonField(body,"Two cassettes, four independent lamp originals each",["cassettes"],[],12);
+    jsonField(body,"Paired target originals (cassette order)",["target_frames"],[],4);
+    jsonField(body,"Independent full and masked return pairs",["return_frames"],[],8);
+    const toggles=make("div",null,body);toggles.className="two";
+    const narrow=holder(toggles,"Narrow-mask compatible sheet");
+    const narrowBox=make("input",null,narrow);narrowBox.type="checkbox";narrowBox.checked=!!getValue(["narrow_compatible_sheet"]);
+    narrowBox.onchange=()=>setValue(["narrow_compatible_sheet"],narrowBox.checked||undefined);
+    numeric(body,"Maximum weight cells (blank = all supported cells)",["maximum_weight_cells"],{minimum:4,step:1});
+    const pump=box(body,"Independent pump absorption returns");
+    make("p","Attach the held-full / held-narrow three-head pump CSVs. Each file is read with its own dark codes and photon scale.",pump).className="small";
+    const pumpInput=make("input",null,pump);pumpInput.type="file";pumpInput.multiple=true;pumpInput.accept=".csv,text/csv";
+    pumpInput.onchange=busy(pumpInput,async()=>{
+      const files=[...pumpInput.files];
+      const entries=(getValue(["pump_returns"])??[]).filter(existing=>!files.some(f=>f.name.startsWith(existing.label)));
+      for(const file of files){
+        entries.push({label:file.name.replace(/-pump\.csv$/,""),csv_text:await file.text()});
+      }
+      setValue(["pump_returns"],entries);
+      flash(`Attached ${files.length} independent pump return file(s).`);
+    });
+    if(getValue(["pump_returns"])?.length){
+      make("p",`Attached: ${getValue(["pump_returns"]).map(x=>x.label).join(", ")}`,pump).className="small";
+    }
   }else if(state.method==="transport"){
     fixedBand(body);
     if(state.prefs.path_observations)jsonField(body,"Physical path observations",["path_observations"],[],8);
@@ -254,7 +279,7 @@ function installMethodControls(){
     numeric(limits,"Shared wavelength fraction",["minimum_shared_wavelength_fraction"],{minimum:.05,maximum:1});
     numeric(limits,"Absolute band tolerance",["maximum_absolute_band_delta"],{minimum:.000001});
   }
-  if(["spectrum","matrix","pump","orders","transport","mixture"].includes(state.method)){
+  if(["spectrum","matrix","pump","orders","slit_readout","transport","mixture"].includes(state.method)){
     const optics=make("details",null,body);
     make("summary","Extraction window",optics);
     tuple(optics,"Detector extraction coordinates",["window"],4,{step:1,names:["Left x","Top y","Right x","Bottom y"]});
@@ -329,6 +354,11 @@ function chipsFor(method,summary){
     ["Elastic bins quarantined",summary.quarantined_elastic_bins],["Residual passes",summary.residual_elastic_passes]];
   if(method==="orders")return [["Physical rank",summary.selected_fit.weighted_rank],["Held originals",summary.independent_cassette_observations.length],
     ["Held agreement",summary.independent_cassette_agrees],["Input modes",summary.measured_cassette_responses.length]];
+  if(method==="slit_readout")return [["Plane A readout",summary.plane_a_emission_readout],
+    ["2-sigma half width",summary.readout_uncertainty?.two_sigma_half_width],
+    ["Emission label",summary.emission_label_allowed],["Weight cells",summary.weight_cell_count],
+    ["Precision course",summary.precision_course_pass],
+    ["Absorption decision",summary.absorption_evidence?.return_decision]];
   if(method==="transport")return [["Physical rank",summary.fit?.weighted_rank],["Independent paths",summary.usable_held_count],
     ["Transmittance bins",summary.qualified_transmission_bins],["Held rank checks",summary.independently_checked_rank]];
   if(method==="mixture")return [["Physical rank",summary.fit.weighted_rank],["Sources",summary.real_pure_source_measurements.length],

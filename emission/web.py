@@ -1,7 +1,7 @@
 """The isolated normal EmissionAtlas HTTP service."""
 
 from dataclasses import dataclass
-from io import BytesIO
+from io import BytesIO, StringIO
 import os
 from pathlib import Path
 from threading import BoundedSemaphore
@@ -185,6 +185,20 @@ def _normal_reads(app,box):
         if request.args.get("capture"):
             query["capture"]=request.args["capture"]
         return jsonify(guidance(data,method,query))
+
+    @app.post("/api/acquisitions/<key>/pump-return")
+    def read_pump_return(key):
+        native=box.safe(box.vault.acquisition,key).native
+        raw,name=_uploaded("pump_csv",8*1024*1024)
+        if not name.lower().endswith(".csv"):
+            raise Error("Select the independent pump return CSV with its original codes.")
+        try:
+            plane_a=scalar(float(request.form.get("plane_a_readout","0")),"Plane A readout",-1e6,1e6)
+        except (TypeError, ValueError) as exc:
+            raise Error("Plane A readout must be a finite number.") from exc
+        from .pump_monitor import absorption_report
+        report=absorption_report(StringIO(raw.decode("utf-8")),name,native.archive_sha,plane_a)
+        return jsonify({"pump_return":report})
 
 
 def _commits(app,box,demo):
