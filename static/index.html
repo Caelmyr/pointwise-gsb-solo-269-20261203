@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#11191c">
+  <title>EmissionAtlas · Optical measurements</title>
+  <link rel="stylesheet" href="/assets/style.css">
+  <script src="/assets/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand" aria-label="EmissionAtlas"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><b>Emission<span>Atlas</span></b></div>
+    <span class="top-label">Optical measurements</span>
+    <div class="top-actions">
+      <button class="secondary" id="verifyButton" type="button">Verify evidence</button>
+      <button class="primary" id="addButton" type="button">Add acquisition</button>
+    </div>
+  </header>
+  <div class="shell">
+    <aside class="rail" aria-label="Acquisitions and measurements">
+      <div class="rail-pane">
+        <h2>Acquisitions</h2>
+        <select id="acquisitionList" aria-label="Saved acquisitions"></select>
+        <button id="demoButton" class="plain" type="button">Open training acquisition <span aria-hidden="true">↗</span></button>
+        <p id="acquisitionInfo" class="small"></p>
+      </div>
+      <div class="rail-pane operations">
+        <h2>Operations</h2>
+        <nav id="operationList" aria-label="Normal measurements"></nav>
+      </div>
+      <div class="rail-pane saved-rail">
+        <h2>Saved measurements</h2>
+        <ul id="recordList"></ul>
+      </div>
+    </aside>
+    <main>
+      <div id="banner" class="banner" role="status" hidden></div>
+      <section id="empty" class="empty">
+        <div class="empty-panels" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <h1>Inspect fluorescence from the original detector</h1>
+        <p>Open an acquisition to read camera codes, isolate measured emission and verify a result against another exposure.</p>
+        <button id="introDemo" class="primary" type="button">Open training acquisition</button>
+      </section>
+      <section id="workspace" hidden>
+        <header class="workspace-header">
+          <div>
+            <div class="breadcrumb"><span id="acquisitionTitle"></span><span id="trainingMark" hidden>Program-generated data</span></div>
+            <h1 id="methodTitle"></h1>
+            <p id="methodHelp"></p>
+          </div>
+          <a id="sourceZip" class="plain link" download>Original ZIP <span aria-hidden="true">↧</span></a>
+        </header>
+        <div class="split">
+          <section class="work-form" aria-label="Measurement controls">
+            <div class="section-head"><h2>Measurement controls</h2><button id="guideButton" type="button" class="plain">Original references</button></div>
+            <form id="recipeForm">
+              <div id="controls"></div>
+              <div class="form-tail">
+                <details id="advanced">
+                  <summary>Advanced recipe</summary>
+                  <label class="field">Apply an edited JSON recipe<textarea id="recipeRaw" spellcheck="false" rows="9"></textarea></label>
+                  <button class="secondary" id="applyRecipe" type="button">Apply recipe</button>
+                </details>
+                <div class="submit-row">
+                  <button id="runButton" class="primary" type="submit">Measure</button>
+                  <button id="rememberButton" class="secondary" type="button">Remember controls</button>
+                </div>
+              </div>
+            </form>
+          </section>
+          <section class="work-result" aria-label="Measurement results">
+            <div class="section-head"><h2 id="resultTitle">Original exposure</h2><span id="formState" aria-live="polite"></span></div>
+            <div id="visualHolder" class="visual"><img id="visual" draggable="false" alt="Native optical measurement" hidden><p id="visualEmpty">Select an original exposure or run a measurement.</p></div>
+            <div id="figureActions" class="figure-actions">
+              <a id="itemOriginal" class="plain link" download hidden>Original frame ↧</a>
+              <a id="itemSupport" class="plain link" download hidden>Original support ↧</a>
+              <a id="plotDownload" class="plain link" download hidden>Figure ↧</a>
+              <a id="recordDownload" class="plain link" download hidden>Evidence ZIP ↧</a>
+            </div>
+            <div id="resultFacts" class="facts" aria-live="polite"></div>
+            <details id="resultDetails" hidden>
+              <summary>Measurement details</summary>
+              <div id="summaryTables"></div>
+              <details><summary>Exact result JSON</summary><pre id="receipt"></pre></details>
+            </details>
+            <form id="saveForm" class="save-result" hidden>
+              <label class="field" for="saveName">Measurement name<input id="saveName" required maxlength="135" autocomplete="off"></label>
+              <button class="secondary" type="submit">Save measurement</button>
+            </form>
+          </section>
+        </div>
+      </section>
+    </main>
+  </div>
+  <dialog id="importDialog">
+    <form id="importForm">
+      <div class="section-head"><h2>Add acquisition</h2><button type="button" class="close" data-close="importDialog" aria-label="Close">×</button></div>
+      <label class="field">Input format<select id="inputMode"><option value="zip">Original acquisition ZIP</option><option value="assemble">Separate originals with a native manifest</option></select></label>
+      <label class="field zip-only">Original acquisition ZIP<input id="zipFile" type="file" accept=".zip"></label>
+      <label class="field build-only" hidden>Native acquisition manifest<input id="manifestFile" type="file" accept=".json,application/json"></label>
+      <label class="field build-only" hidden>Original camera and support files<input id="cameraFiles" type="file" multiple accept=".png,.tif,.tiff,image/png,image/tiff"></label>
+      <label class="field">Acquisition notes<textarea id="importNotes" maxlength="900" rows="2"></textarea></label>
+      <button type="submit" class="primary">Import original data</button>
+    </form>
+  </dialog>
+  <dialog id="guideDialog">
+    <div class="section-head"><h2>Recorded physical references</h2><button type="button" class="close" data-close="guideDialog" aria-label="Close">×</button></div>
+    <p class="quiet">Open the detector view for any original linked to this acquisition.</p>
+    <div id="guideList"></div>
+  </dialog>
+  <dialog id="verifyDialog">
+    <form id="verifyForm">
+      <div class="section-head"><h2>Verify measurement evidence</h2><button type="button" class="close" data-close="verifyDialog" aria-label="Close">×</button></div>
+      <label class="field">Downloaded evidence ZIP<input id="evidenceFile" type="file" accept=".zip" required></label>
+      <label class="check"><input id="verifyStore" type="checkbox" checked> Save verified originals and measurement</label>
+      <button class="primary" type="submit">Recompute from originals</button>
+      <pre id="verificationResult" hidden></pre>
+    </form>
+  </dialog>
+</body>
+</html>

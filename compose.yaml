@@ -1,0 +1,16 @@
+name: emissionatlas-272
+services:
+  optical:
+    build:
+      context: .
+      network: none
+    image: emissionatlas:272
+    network_mode: bridge
+    init: true
+    ports:
+      - "127.0.0.1:${EMISSION_HOST_PORT:-20672}:8080"
+    volumes:
+      - originals-and-measurements:/data
+volumes:
+  originals-and-measurements:
+    name: ${EMISSION_VOLUME:-emissionatlas-272-measurements}
